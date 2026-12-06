@@ -1,0 +1,97 @@
+name: Fork Nightly
+
+# For forks of Snes9x 3D: builds the per-layer-3d branch and publishes it as a
+# "nightly" pre-release with an FBI QR code, so a test build can be installed
+# on a 3DS without a GitHub account (a run's artifacts need one). Never runs
+# on bheppe's repository, which has its own releases.
+
+on:
+  push:
+    branches:
+      - per-layer-3d
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: github.repository_owner != 'bheppe'
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Build
+        run: make release
+
+      - name: Name the files as Snes9x 3D's releases do
+        run: |
+          ls -la output
+          mkdir -p dist
+          cp output/*.cia dist/snes9x_3ds.cia
+          cp output/*.3dsx dist/snes9x_3ds_layers.3dsx
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: snes9x_3ds-${{ github.sha }}
+          path: dist
+          if-no-files-found: error
+
+  nightly:
+    name: Nightly Pre-release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # one at a time, newest last, so an older run can't overwrite a newer build
+    concurrency:
+      group: nightly
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      DL: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly
+
+    steps:
+      - name: Download builds
+        uses: actions/download-artifact@v8
+        with:
+          name: snes9x_3ds-${{ github.sha }}
+
+      - name: Move the nightly tag to this commit
+        run: |
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
+            || gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" >/dev/null
+
+      - name: FBI install QR code
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qrencode
+          # FBI's "Scan QR Code" remote install expects the plain URL of the .cia
+          qrencode -o snes9x_3ds-QR.png -s 8 -m 3 -l M "$DL/snes9x_3ds.cia"
+
+      - name: Update the pre-release
+        run: |
+          short="${GITHUB_SHA::7}"
+          {
+            echo "Automatic build of \`${GITHUB_REF_NAME}\` at ${{ github.server_url }}/$GH_REPO/commit/$GITHUB_SHA ($(date -u '+%Y-%m-%d %H:%M UTC'))."
+            echo
+            echo 'For testing. Replaced by every push. It installs over Snes9x 3D (same title), with the same settings folder.'
+            echo
+            echo '## Install on your 3DS'
+            echo
+            echo 'Open **FBI** -> **Remote Install** -> **Scan QR Code**, then scan:'
+            echo
+            echo "<img src=\"$DL/snes9x_3ds-QR.png\" alt=\"QR code to install this build with FBI\" width=\"220\">"
+            echo
+            echo "[\`snes9x_3ds.cia\`]($DL/snes9x_3ds.cia) · [\`snes9x_3ds_layers.3dsx\`]($DL/snes9x_3ds_layers.3dsx)"
+          } > notes.md
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release edit nightly --title "Nightly ($short)" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create nightly --title "Nightly ($short)" --notes-file notes.md --prerelease --latest=false --verify-tag
+          fi
+          gh release upload nightly --clobber snes9x_3ds.cia snes9x_3ds_layers.3dsx snes9x_3ds-QR.png
