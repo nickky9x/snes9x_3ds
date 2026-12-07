@@ -10,6 +10,13 @@ Notable changes to this project will be documented in this file.
   Scenes are told apart by the BG mode, the layers on screen and where they keep their tiles in VRAM. Saved in
   `configs/<game>.scn`, so game configs keep their format. See [STEREO_LAYERS.md](STEREO_LAYERS.md). Asked for by
   nickky9x (GitHub) for Fire Emblem: Seisen no Keifu (map and battles).
+* **Depth Profiles: up to 4** (A to D; Settings → 3D Layer Depth → Depth Profiles, 2 by default): each with its own
+  Depth Mode, depths and Mode 7 Floor Tilt. The Swap Depth Profile hotkey goes to the next one. A and B stay in the game
+  config; C, D and the one in use go to `configs/<game>.scn`. Switch Profile by Scene learns scenes for all of them.
+  Asked for by nickky9x (GitHub).
+* **Show Profile** (per game, Off by default): On Switch shows a message when the profile changes by itself; Always
+  shows "3D B" in the top-right corner (with the frame rate if Show FPS is on), "3D B?" while the scene isn't learned.
+  Asked for by nickky9x (GitHub), to check that Switch Profile by Scene picks the right profile.
 * Fork builds: `.github/workflows/fork-nightly.yml` builds `per-layer-3d` on forks and publishes a "nightly" pre-release
   with an FBI QR code (not run on bheppe's repository).
 
